@@ -239,6 +239,14 @@ static const menu_input_t *numInputDesc;  // Value and limits of the edited item
 
 static const menu_input_t M_CRL_LimitFPS_Input = { &crl_fpslimit, 0, 500, &crl_uncapped_fps };
 static const menu_input_t M_CRL_SFXChannels_Input = { &snd_channels, 1, 8, NULL };
+static const menu_input_t M_CRL_Controls_Acceleration_Input = { &mouse_xy_acceleration, 0, 100, NULL };
+static const menu_input_t M_CRL_Controls_StrafeDivisor_Input = { &mouse_strafe_divisor, 1, 255, NULL };
+static const menu_input_t M_CRL_Automap_Shading_Input = { &crl_automap_shading, 0, 12, NULL };
+static const menu_input_t M_CRL_Misc_RewindInterwal_Input = { &crl_rewind_interval, 1, 600, NULL };
+static const menu_input_t M_CRL_Misc_RewindDepth_Input = { &crl_rewind_depth, 10, 600, NULL };
+static const menu_input_t M_CRL_Misc_RewindTimeout_Input = { &crl_rewind_timeout, 0, 25, NULL };
+static const menu_input_t M_CRL_Misc_ShotSetup_PNG_Input = { &screenshots_png_compression, 0, 10, NULL };
+static const menu_input_t M_CRL_Misc_ShotSetup_JPG_Input = { &screenshots_jpg_quality, 1, 100, NULL };
 
 // =============================================================================
 // PROTOTYPES
@@ -1887,8 +1895,8 @@ static menuitem_t CRLMenu_Controls[]=
     { M_SLDR, "VERTICAL SENSITIVITY",         M_CRL_Controls_Sensitivity_y,'v'},
     { M_SKIP, "", 0, '\0'},
     { M_SKIP, "", 0, '\0'},
-    { M_MUL1, "ACCELERATION",                 M_CRL_Controls_Acceleration, 'a'},
-    { M_MUL1, "MOUSE STRAFE DIVISOR",         M_CRL_Controls_StrafeDivisor, 'm'},
+    { M_INPT, "ACCELERATION",                 M_CRL_Controls_Acceleration, 'a',  &M_CRL_Controls_Acceleration_Input},
+    { M_INPT, "MOUSE STRAFE DIVISOR",         M_CRL_Controls_StrafeDivisor, 'm', &M_CRL_Controls_StrafeDivisor_Input},
     { M_MUL1, "VERTICAL MOUSE MOVEMENT",      M_CRL_Controls_NoVert,       'v'},
     { M_MUL1, "DOUBLE CLICK ACTS AS \"USE\"", M_CRL_Controls_DblClck,      'd'},
 };
@@ -1929,13 +1937,13 @@ static void M_DrawCRL_Controls (void)
 
     // Acceleration
     sprintf(str,"%d", mouse_xy_acceleration);
-    M_WriteText (M_ItemRightAlign(str), 97, str,
+    M_DrawNumericItem (9, 97, str,
                  M_Item_Glow(9, mouse_xy_acceleration == 0 ? GLOW_DARKRED : GLOW_GREEN));
 
     // Mouse strafe divisor
     sprintf(str,"%d", mouse_strafe_divisor);
-    M_WriteText (M_ItemRightAlign(str), 106, str,
-                 M_Item_Glow(10, mouse_strafe_divisor == 4 ? GLOW_DARKRED : GLOW_UNCOLORED));
+    M_DrawNumericItem (10, 106, str,
+                 M_Item_Glow(10, mouse_strafe_divisor == 4 ? GLOW_DARKRED : GLOW_GREEN));
 
     // Vertical mouse movement
     sprintf(str, novert ? "OFF" : "ON");
@@ -2954,7 +2962,7 @@ static menuitem_t CRLMenu_Automap[]=
     { M_MUL2, "BLINKING LOCKED DOORS",    M_CRL_Automap_Blink,     'b' },
     { M_MUL2, "ROTATE MODE",              M_CRL_Automap_Rotate,    'r' },
     { M_MUL2, "OVERLAY MODE",             M_CRL_Automap_Overlay,   'o' },
-    { M_MUL1, "OVERLAY SHADING LEVEL",    M_CRL_Automap_Shading,   'o' },
+    { M_INPT, "OVERLAY SHADING LEVEL",    M_CRL_Automap_Shading,   'o', &M_CRL_Automap_Shading_Input},
     { M_MUL2, "MOUSE PANNING MODE",       M_CRL_Automap_Pan,       'm' },
     { M_MUL2, "MARK SECRET SECTORS",      M_CRL_Automap_Secrets,   'm' },
     { M_MUL2, "SOUND PROPAGATION MODE",   M_CRL_Automap_SndProp,   's' },
@@ -3008,10 +3016,10 @@ static void M_DrawCRL_Automap (void)
 
     // Overlay shading level
     sprintf(str,"%d", crl_automap_shading);
-    M_WriteText (M_ItemRightAlign(str), 52, str,
-                 M_Item_Glow(4, !crl_automap_overlay ? GLOW_DARKRED :
-                                 crl_automap_shading ==  0 ? GLOW_RED :
-                                 crl_automap_shading == 12 ? GLOW_YELLOW : GLOW_GREEN));
+    M_DrawNumericItem  (4, 52, str,
+                        M_Item_Glow(4, !crl_automap_overlay ? GLOW_DARKRED :
+                                        crl_automap_shading ==  0 ? GLOW_RED :
+                                        crl_automap_shading == 12 ? GLOW_YELLOW : GLOW_GREEN));
 
     // Mouse panning mode
     sprintf(str, crl_automap_mouse_pan ? "ON" : "OFF");
@@ -3566,12 +3574,12 @@ static void M_CRL_MenuCapFps (int choice)
 static menuitem_t CRLMenu_Misc_2[]=
 {
     { M_MUL1, "ENABLE REWIND",             M_CRL_Misc_RewindEnable,   'e' },
-    { M_MUL1, "REWIND INTERWAL (S)",       M_CRL_Misc_RewindInterwal, 'r' },
-    { M_MUL1, "REWIND DEPTH (KEY FRAMES)", M_CRL_Misc_RewindDepth,    'r' },
-    { M_MUL1, "REWIND TIMEOUT (MS)",       M_CRL_Misc_RewindTimeout,  'r' },
+    { M_INPT, "REWIND INTERWAL (S)",       M_CRL_Misc_RewindInterwal, 'r', &M_CRL_Misc_RewindInterwal_Input },
+    { M_INPT, "REWIND DEPTH (KEY FRAMES)", M_CRL_Misc_RewindDepth,    'r', &M_CRL_Misc_RewindDepth_Input },
+    { M_INPT, "REWIND TIMEOUT (MS)",       M_CRL_Misc_RewindTimeout,  'r', &M_CRL_Misc_RewindTimeout_Input },
     { M_SKIP, "", 0, '\0' },
     { M_MUL1, "SCREENSHOT FORMAT",         M_CRL_Misc_ShotFormat,     's' },
-    { M_MUL1, "", /* Dynamic string */     M_CRL_Misc_ShotSetup,      's' },
+    { M_INPT, "", /* Dynamic string */     M_CRL_Misc_ShotSetup,      's', &M_CRL_Misc_ShotSetup_PNG_Input },
     { M_SKIP, "", 0, '\0' },
 #if defined(_WIN32) && !defined(_WIN32_WCE)
     { M_MUL1, "SHOW LAUNCHER AT STARTUP",  M_CRL_Misc_Launcher,       's' },
@@ -3599,6 +3607,24 @@ static menu_t CRLDef_Misc_2 =
     true, false, true,
 };
 
+// [PN] The setup item edits PNG compression or JPEG quality, depending on
+// the current screenshot format, so its input description is swapped.
+static void M_CRL_Misc_ShotSetup_SyncInput (void)
+{
+    const menu_input_t *const input = !strcmp(screenshots_format, "png")
+        ? &M_CRL_Misc_ShotSetup_PNG_Input
+        : &M_CRL_Misc_ShotSetup_JPG_Input;
+
+    for (int i = 0 ; i < ITEMCOUNT(CRLMenu_Misc_2) ; i++)
+    {
+        if (CRLMenu_Misc_2[i].routine == M_CRL_Misc_ShotSetup)
+        {
+            CRLMenu_Misc_2[i].input = input;
+            break;
+        }
+    }
+}
+
 static void M_DrawCRL_Misc_2 (void)
 {
     char str[32];
@@ -3615,19 +3641,19 @@ static void M_DrawCRL_Misc_2 (void)
 
     // Rewind interwal (s)
     sprintf(str, "%d", crl_rewind_interval);
-    M_WriteText (M_ItemRightAlign(str), 25, str,
+    M_DrawNumericItem (1, 25, str,
                  M_Item_Glow(1, !crl_rewind_enable ? GLOW_DARKRED :
                                  crl_rewind_interval == 600 ? GLOW_YELLOW : GLOW_GREEN));
 
     // Rewind depth (key frames)
     sprintf(str, "%d", crl_rewind_depth);
-    M_WriteText (M_ItemRightAlign(str), 34, str,
+    M_DrawNumericItem (2, 34, str,
                  M_Item_Glow(2, !crl_rewind_enable ? GLOW_DARKRED :
                                  crl_rewind_depth == 600 ? GLOW_YELLOW : GLOW_GREEN));
 
     // Rewind timeout (ms)
     sprintf(str, crl_rewind_timeout == 0 ? "NO LIMIT" : "%d", crl_rewind_timeout);
-    M_WriteText (M_ItemRightAlign(str), 43, str,
+    M_DrawNumericItem (3, 43, str,
                  M_Item_Glow(3, !crl_rewind_enable ? GLOW_DARKRED :
                                  crl_rewind_timeout == 25 ? GLOW_YELLOW : GLOW_GREEN));
 
@@ -3644,7 +3670,7 @@ static void M_DrawCRL_Misc_2 (void)
     M_WriteText (CRL_MENU_LEFTOFFSET_BIG, 70, label, M_Item_Glow(6, GLOW_UNCOLORED));
 
     M_snprintf(str, 4, "%d", value);
-    M_WriteText (M_ItemRightAlign(str), 70, str, M_Item_Glow(6, GLOW_GREEN));
+    M_DrawNumericItem (6, 70, str, M_Item_Glow(6, GLOW_GREEN));
 
     // Dynamic hints for screenshot settings.
     if (itemOn == 5)
@@ -3710,6 +3736,7 @@ static void M_CRL_Misc_RewindTimeout (int choice)
 static void M_CRL_Misc_ShotFormat (int choice)
 {
     screenshots_format = strcmp(screenshots_format, "png") ? "png" : "jpg";
+    M_CRL_Misc_ShotSetup_SyncInput();
 }
 
 static void M_CRL_Misc_ShotSetup (int choice)
@@ -7326,7 +7353,10 @@ void M_Init (void)
     messageString = NULL;
     messageLastMenuActive = menuactive;
     quickSaveSlot = -1;
+
+    // [PN] Initialize numeric input functions.
     M_StopNumericInput();
+    M_CRL_Misc_ShotSetup_SyncInput();
 
     // [JN] CRL - player is always local, "console" player.
     player = &players[consoleplayer];
