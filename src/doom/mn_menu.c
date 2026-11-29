@@ -237,6 +237,9 @@ static int     numInputMaxLength;         // Digit limit, from menu_input_t::max
 static char    numInputString[16];        // Typed digits.
 static const menu_input_t *numInputDesc;  // Value and limits of the edited item.
 
+static const menu_input_t M_CRL_LimitFPS_Input = { &crl_fpslimit, 0, 500, &crl_uncapped_fps };
+static const menu_input_t M_CRL_SFXChannels_Input = { &snd_channels, 1, 8, NULL };
+
 // =============================================================================
 // PROTOTYPES
 // =============================================================================
@@ -1154,7 +1157,12 @@ static byte *M_Item_Glow (const int itemSetOn, const int color)
 static byte *M_Cursor_Glow (const int tics)
 {
     if (!crl_menu_highlight)
-    return whichSkull ? NULL : cr[CR_MENU_DARK4];
+    {
+        if (numInputEnter || whichSkull)
+            return NULL;
+
+        return cr[CR_MENU_DARK4];
+    }
 
     return
         tics ==  8 || tics ==   7 ? cr[CR_MENU_BRIGHT4] :
@@ -1333,12 +1341,6 @@ static void M_DrawCRL_Main (void)
 // -----------------------------------------------------------------------------
 // Video options
 // -----------------------------------------------------------------------------
-
-// [PN] The framerate limit can only be edited while the framerate is uncapped.
-static const menu_input_t M_CRL_LimitFPS_Input =
-{
-    &crl_fpslimit, 0, 500, &crl_uncapped_fps
-};
 
 static menuitem_t CRLMenu_Video[]=
 {
@@ -1623,7 +1625,7 @@ static menuitem_t CRLMenu_Sound[]=
     { M_MUL2, "MUSIC PLAYBACK",        M_CRL_MusicSystem,  'm'},
     { M_MUL1, "SOUND EFFECTS MODE",    M_CRL_SFXMode,      's'},
     { M_MUL2, "PITCH-SHIFTED SOUNDS",  M_CRL_PitchShift,   'p'},
-    { M_MUL1, "NUMBER OF SFX TO MIX",  M_CRL_SFXChannels,  'n'},
+    { M_INPT, "NUMBER OF SFX TO MIX",  M_CRL_SFXChannels,  'n', &M_CRL_SFXChannels_Input},
     { M_MUL2, "MUTE INACTIVE WINDOW",  M_CRL_MuteInactive, 'm' },
 };
 
@@ -1692,9 +1694,9 @@ static void M_DrawCRL_Sound (void)
 
     // Number of SFX to mix
     sprintf(str, "%i", snd_channels);
-    M_WriteText (M_ItemRightAlign(str), 115, str,
-                 M_Item_Glow(11, snd_channels == 8 ? GLOW_GREEN :
-                                 snd_channels == 1 ? GLOW_DARKRED : GLOW_DARKGREEN));
+    M_DrawNumericItem (11, 115, str,
+                       M_Item_Glow(11, snd_channels == 8 ? GLOW_GREEN :
+                                       snd_channels == 1 ? GLOW_DARKRED : GLOW_DARKGREEN));
 
     // Mute inactive window
     sprintf(str, crl_mute_inactive ? "ON" : "OFF");
@@ -7279,17 +7281,12 @@ void M_Ticker (void)
     }
 
     // [JN] Menu glowing animation:
-    
-    if (!cursor_direction && ++cursor_tics == 8)
+    if (!numInputEnter)
     {
-        // Brightening
-        cursor_direction = true;
-    }
-    else
-    if (cursor_direction && --cursor_tics == -8)
-    {
-        // Darkening
-        cursor_direction = false;
+        cursor_tics += cursor_direction ? -1 : +1;
+
+        if      (cursor_tics ==  8) cursor_direction = true;   // Brightening
+        else if (cursor_tics == -8) cursor_direction = false;  // Darkening
     }
 
     // [JN] Menu item fading effect:
