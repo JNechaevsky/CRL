@@ -146,6 +146,18 @@ static boolean opldev;
 //
 // MENU TYPEDEFS
 //
+
+// [PN] Numeric value description for M_INPT menu items.
+// Note: the item's routine must treat choice -1 as "value was typed in",
+// i.e. clamp/normalize *value and apply side effects without toggling anything.
+typedef struct
+{
+    int *value;          // Variable edited by the text input.
+    int  min;            // Lowest accepted value.
+    int  max;            // Highest accepted value.
+    const int *enabled;  // Optional: editing needs this to be non-zero.
+} menu_input_t;
+
 typedef struct
 {
     // 0 = no cursor here, 1 = ok, 2 = arrows ok
@@ -163,6 +175,9 @@ typedef struct
     
     // hotkey in menu
     char	alphaKey;			
+
+    // [PN] Numeric input description, used by M_INPT items only.
+    const menu_input_t *input;
 } menuitem_t;
 
 typedef struct menu_s
@@ -188,6 +203,7 @@ typedef struct menu_s
 #define STS_MUL1  2
 #define STS_MUL2  3
 #define STS_SLDR  4
+#define STS_INPT  5
 
 // [JN] Macro definitions for first two items of menuitem_t.
 // Trailing zero initializes "tics" field.
@@ -196,6 +212,7 @@ typedef struct menu_s
 #define M_MUL1    STS_MUL1,0  // Multichoice function: increase by wheel up, decrease by wheel down
 #define M_MUL2    STS_MUL2,0  // Multichoice function: decrease by wheel up, increase by wheel down
 #define M_SLDR    STS_SLDR,0  // Slider line.
+#define M_INPT    STS_INPT,0  // Numeric value: wheel/arrows step, Enter/click types.
 
 // [JN] Small cursor timer for glowing effect.
 static short   cursor_tics = 0;
@@ -211,6 +228,14 @@ static char *skullName[2] = {"M_SKULL1","M_SKULL2"};
 
 // current menudef
 static menu_t *currentMenu;
+
+// [PN] Numeric text input state for M_INPT menu items.
+static boolean numInputEnter;             // Editing is in progress.
+static int     numInputItem = -1;         // Item being edited.
+static int     numInputLength;            // Number of typed digits.
+static int     numInputMaxLength;         // Digit limit, from menu_input_t::max.
+static char    numInputString[16];        // Typed digits.
+static const menu_input_t *numInputDesc;  // Value and limits of the edited item.
 
 // =============================================================================
 // PROTOTYPES
@@ -272,6 +297,11 @@ static void M_ClearMenus (void);
 static void M_ID_MenuMouseControl (void);
 static void M_ID_WheelMenuNavigate (boolean direction);
 static void M_ID_HandleSliderMouseControl (int x, int y, int width, void *value, boolean is_float, float min, float max);
+
+// [PN] Numeric text input for M_INPT menu items.
+static void M_StartNumericInput (const int itemNum);
+static void M_StopNumericInput (void);
+static void M_DrawNumericItem (const int itemNum, const int y, const char *value, byte *table);
 
 // =============================================================================
 // DOOM MENU
@@ -1137,6 +1167,44 @@ static byte *M_Cursor_Glow (const int tics)
         tics == -7 || tics ==  -8 ? cr[CR_MENU_DARK4]   : NULL;
 }
 
+// -----------------------------------------------------------------------------
+// [PN] Numeric text input drawing for M_INPT menu items.
+// -----------------------------------------------------------------------------
+
+// Returns true while the numeric input is editing this menu item.
+static boolean M_NumericInputActive (const int itemNum)
+{
+    return numInputEnter && numInputItem == itemNum;
+}
+
+// Draws the typed digits, with the cursor blinking in sync with the skull.
+static void M_DrawNumericInput (const int y)
+{
+    char str[16];
+    int x;
+
+    // [PN] Always reserve room for the cursor: right-align the text as if
+    // the "_" is drawn, so the digits do not jump when the cursor blinks.
+    M_snprintf(str, sizeof(str), "%s_", numInputString);
+    x = M_ItemRightAlign(str);
+
+    M_WriteText(x, y, whichSkull ? numInputString : str,
+                M_Item_Glow(numInputItem, GLOW_UNCOLORED));
+}
+
+// Draws a menu item value, or replaces it with the input buffer while editing.
+static void M_DrawNumericItem (const int itemNum, const int y,
+                               const char *value, byte *table)
+{
+    if (M_NumericInputActive(itemNum))
+    {
+        M_DrawNumericInput(y);
+        return;
+    }
+
+    M_WriteText(M_ItemRightAlign(value), y, value, table);
+}
+
 enum
 {
     saveload_border,
@@ -1266,10 +1334,16 @@ static void M_DrawCRL_Main (void)
 // Video options
 // -----------------------------------------------------------------------------
 
+// [PN] The framerate limit can only be edited while the framerate is uncapped.
+static const menu_input_t M_CRL_LimitFPS_Input =
+{
+    &crl_fpslimit, 0, 500, &crl_uncapped_fps
+};
+
 static menuitem_t CRLMenu_Video[]=
 {
     { M_MUL1, "UNCAPPED FRAMERATE", M_CRL_UncappedFPS,   'u' },
-    { M_MUL1, "FRAMERATE LIMIT",    M_CRL_LimitFPS,      'f' },
+    { M_INPT, "FRAMERATE LIMIT",    M_CRL_LimitFPS,      'f', &M_CRL_LimitFPS_Input },
     { M_MUL1, "ENABLE VSYNC",       M_CRL_VSync,         'e' },
     { M_MUL1, "SHOW FPS COUNTER",   M_CRL_ShowFPS,       's' },
     { M_MUL1, "PIXEL SCALING",      M_CRL_PixelScaling,  'p' },
@@ -1308,9 +1382,9 @@ static void M_DrawCRL_Video (void)
     // Framerate limit
     sprintf(str, !crl_uncapped_fps ? "35" :
                  crl_fpslimit ? "%d" : "NONE", crl_fpslimit);
-    M_WriteText (M_ItemRightAlign(str), 25, str, 
-                 !crl_uncapped_fps ? cr[CR_DARKRED] :
-                 M_Item_Glow(1, crl_fpslimit ? GLOW_GREEN : GLOW_DARKRED));
+    M_DrawNumericItem (1, 25, str,
+                       !crl_uncapped_fps ? cr[CR_DARKRED] :
+                       M_Item_Glow(1, crl_fpslimit ? GLOW_GREEN : GLOW_DARKRED));
 
     // Enable vsync
     sprintf(str, crl_vsync ? "ON" : "OFF");
@@ -1382,6 +1456,11 @@ static void M_CRL_LimitFPS (int choice)
                 crl_fpslimit = TICRATE;
 
         default:
+            // [PN] Direct numeric input: 0 disables the limit, anything
+            // below the tic rate is raised to it.
+            if (crl_fpslimit > 0 && crl_fpslimit < TICRATE)
+                crl_fpslimit = TICRATE;
+
             break;
     }
 }
@@ -1418,12 +1497,18 @@ static void M_CRL_ShowENDOOM (int choice)
 // Display options
 // -----------------------------------------------------------------------------
 
+// [PN] Menu background shading: 0 is "OFF", 24 is the darkest shading.
+static const menu_input_t M_CRL_MenuBgShading_Input =
+{
+    &crl_menu_shading, 0, 24, NULL
+};
+
 static menuitem_t CRLMenu_Display[]=
 {
     { M_SLDR, "GAMMA-CORRECTION",        M_CRL_Gamma,           'g'},
     { M_SKIP, "", 0, '\0'},                                     
     { M_SKIP, "", 0, '\0'},                                     
-    { M_MUL1, "MENU BACKGROUND SHADING", M_CRL_MenuBgShading,   'm'},
+    { M_INPT, "MENU BACKGROUND SHADING", M_CRL_MenuBgShading,   'm', &M_CRL_MenuBgShading_Input},
     { M_MUL1, "EXTRA LEVEL BRIGHTNESS",  M_CRL_LevelBrightness, 'e'},
     { M_SKIP, "", 0, '\0'},                                     
     { M_MUL1, "MESSAGES ENABLED",        M_ChangeMessages,      'm'},
@@ -1462,8 +1547,8 @@ static void M_DrawCRL_Display (void)
 
     // Menu background shading
     sprintf(str, crl_menu_shading ? "%d" : "OFF", crl_menu_shading);
-    M_WriteText (M_ItemRightAlign(str), 52, str, 
-                 M_Item_Glow(3, crl_menu_shading ? GLOW_GREEN : GLOW_DARKRED));
+    M_DrawNumericItem (3, 52, str,
+                       M_Item_Glow(3, crl_menu_shading ? GLOW_GREEN : GLOW_DARKRED));
 
     // Extra level brightness
     sprintf(str, crl_level_brightness ? "%d" : "OFF", crl_level_brightness);
@@ -5284,6 +5369,9 @@ M_StartMessage
   void		(*routine)(int),
   boolean	input )
 {
+    // [PN] A message needs all keys, so stop typing the value.
+    M_StopNumericInput();
+
     messageLastMenuActive = menuactive;
     messageToPrint = 1;
     messageString = string;
@@ -5752,6 +5840,144 @@ static int G_GotoNextLevel (void)
     return true;
 }
 
+// -----------------------------------------------------------------------------
+// [PN] Numeric text input for M_INPT menu items
+// -----------------------------------------------------------------------------
+
+static void M_StopNumericInput (void)
+{
+    numInputEnter = false;
+    numInputItem = -1;
+    numInputLength = 0;
+    numInputString[0] = '\0';
+    numInputDesc = NULL;
+}
+
+static void M_StartNumericInput (const int itemNum)
+{
+    const menuitem_t *const item = &currentMenu->menuitems[itemNum];
+
+    // Do not start editing a value the item refuses to change right now,
+    // e.g. the framerate limit while the framerate is capped.
+    if (item->input == NULL
+    || (item->input->enabled && !*item->input->enabled))
+    {
+        S_StartSound(NULL, sfx_oof);
+        return;
+    }
+
+    numInputEnter = true;
+    numInputItem = itemNum;
+    numInputDesc = item->input;
+    numInputLength = 0;
+    numInputString[0] = '\0';
+
+    // Allow as many digits as the largest value has.
+    numInputMaxLength = 1;
+    for (int max = numInputDesc->max ; max >= 10 ; max /= 10)
+    {
+        numInputMaxLength++;
+    }
+
+    // Keep the cursor on the item and hide the mouse pointer while typing.
+    menu_mouse_allow = false;
+
+    S_StartSound(NULL, sfx_swtchn);
+}
+
+static void M_CommitNumericInput (void)
+{
+    if (numInputString[0] != '\0')
+    {
+        int value = atoi(numInputString);
+
+        value = BETWEEN(numInputDesc->min, numInputDesc->max, value);
+        *numInputDesc->value = value;
+
+        // Let the menu routine normalize the value and apply any side effects.
+        currentMenu->menuitems[numInputItem].routine(-1);
+
+        S_StartSound(NULL, sfx_stnmov);
+    }
+
+    M_StopNumericInput();
+}
+
+// Returns the digit of a key press, or -1 if the key is not a digit.
+static int M_NumericKeyToDigit (const int key, const int ch)
+{
+    if (key >= '0' && key <= '9')
+    {
+        return key - '0';
+    }
+
+    if (key >= KEYN_0 && key <= KEYN_9)
+    {
+        return key - KEYN_0;
+    }
+
+    if (ch >= '0' && ch <= '9')
+    {
+        return ch - '0';
+    }
+
+    return -1;
+}
+
+static void M_NumericInputResponder (const event_t *const ev)
+{
+    if (ev->type == ev_mouse)
+    {
+        // Right mouse button cancels editing, like Escape.
+        if (ev->data1 & 2)
+        {
+            M_StopNumericInput();
+            S_StartSound(NULL, sfx_swtchx);
+        }
+
+        return;
+    }
+
+    if (ev->type != ev_keydown)
+    {
+        return;
+    }
+
+    const int key = ev->data1;
+    const int ch  = ev->data2;
+
+    if (key == KEY_ESCAPE || key == key_menu_abort)
+    {
+        M_StopNumericInput();
+        S_StartSound(NULL, sfx_swtchx);
+        return;
+    }
+
+    if (key == KEY_ENTER || key == key_menu_forward)
+    {
+        M_CommitNumericInput();
+        return;
+    }
+
+    if (key == KEY_BACKSPACE)
+    {
+        if (numInputLength > 0)
+        {
+            numInputString[--numInputLength] = '\0';
+        }
+
+        return;
+    }
+
+    const int digit = M_NumericKeyToDigit(key, ch);
+
+    if (digit >= 0 && numInputLength < numInputMaxLength)
+    {
+        numInputString[numInputLength++] = '0' + digit;
+        numInputString[numInputLength] = '\0';
+    }
+}
+
 
 //
 // CONTROL PANEL
@@ -5766,6 +5992,7 @@ boolean M_Responder (event_t* ev)
     int             ch;
     int             key;
     int             i;
+
     static  int     mousewait = 0;
     static  int     mousey = 0;
     static  int     lasty = 0;
@@ -5817,6 +6044,13 @@ boolean M_Responder (event_t* ev)
             M_QuitDOOM(0);
         }
 
+        return true;
+    }
+
+    // [PN] Numeric input consumes every event until committed or canceled.
+    if (numInputEnter)
+    {
+        M_NumericInputResponder(ev);
         return true;
     }
 
@@ -6542,6 +6776,12 @@ boolean M_Responder (event_t* ev)
         &&  currentMenu->menuitems[itemOn].status)
         {
             currentMenu->lastOn = itemOn;
+            if (currentMenu->menuitems[itemOn].status == STS_INPT)
+            {
+                // [PN] Enter or left click starts typing the value.
+                M_StartNumericInput(itemOn);
+            }
+            else
             if (currentMenu->menuitems[itemOn].status == STS_MUL1
             ||  currentMenu->menuitems[itemOn].status == STS_MUL2)
             {
@@ -6993,6 +7233,7 @@ void M_Drawer (void)
 //
 static void M_ClearMenus (void)
 {
+    M_StopNumericInput();
     menuactive = 0;
     menu_mouse_allow = false;  // [JN] Hide cursor on closing menu.
 }
@@ -7005,6 +7246,7 @@ static void M_ClearMenus (void)
 //
 static void M_SetupNextMenu(menu_t *menudef)
 {
+    M_StopNumericInput();
     currentMenu = menudef;
     M_Reset_Line_Glow();
     itemOn = currentMenu->lastOn;
@@ -7024,7 +7266,11 @@ void M_Ticker (void)
     }
 
     // [JN] Call the menu control routine for mouse input.
-    M_ID_MenuMouseControl();
+    // [PN] Not while typing: the selection must stay on the edited item.
+    if (!numInputEnter)
+    {
+        M_ID_MenuMouseControl();
+    }
 
     if (--skullAnimCounter <= 0)
     {
@@ -7083,6 +7329,7 @@ void M_Init (void)
     messageString = NULL;
     messageLastMenuActive = menuactive;
     quickSaveSlot = -1;
+    M_StopNumericInput();
 
     // [JN] CRL - player is always local, "console" player.
     player = &players[consoleplayer];
