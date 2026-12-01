@@ -1243,7 +1243,7 @@ static void CRL_LimitFPS (int option)
 
             break;
         case 1:
-            if (crl_fpslimit < 501)
+            if (crl_fpslimit < 500)
                 crl_fpslimit++;
 
             if (crl_fpslimit < TICRATE)
@@ -5759,7 +5759,7 @@ static void M_CommitNumericInput (void)
         // Let the menu routine normalize the value and apply any side effects.
         CurrentMenu->items[numInputItem].func(-1);
 
-        // S_StartSound(NULL, sfx_switch);
+        S_StartSound(NULL, sfx_switch);
     }
 
     M_StopNumericInput();
