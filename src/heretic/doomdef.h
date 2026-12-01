@@ -566,6 +566,7 @@ extern boolean viewactive;
 //extern boolean deathmatch;      // only if started as net death
 
 extern boolean netgame;         // only true if >1 player
+extern boolean solo_net;
 
 //extern boolean playeringame[MAXPLAYERS];
 

@@ -103,6 +103,7 @@ extern  boolean         respawnmonsters;
 
 // Netgame? Only true if >1 player.
 extern  boolean	netgame;
+extern  boolean	solo_net;
 
 // Start single player game with items spawns as in cooperative netgame.
 extern boolean coop_spawns;

@@ -107,6 +107,7 @@ int starttime;                  // for comparative timing purposes
 
 int deathmatch;                 // only if started as net death
 boolean netgame;                // only true if packets are broadcast
+boolean solo_net;               // [JN] The game is running with "-solo-net" parameter.
 boolean playeringame[MAXPLAYERS];
 player_t players[MAXPLAYERS];
 
