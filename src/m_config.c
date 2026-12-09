@@ -1364,12 +1364,16 @@ void M_SetMusicPackDir(void)
 
     if (current_path != NULL && strlen(current_path) > 0)
     {
+        char *const resolved = M_ResolveConfigPath(current_path);
+
+        M_MakeDirectory(resolved);
+        free(resolved);
         return;
     }
 
 #ifdef _WIN32
     // [JN] On Windows, create "music-packs" directory in program folder.
-    prefdir = M_StringDuplicate(".\\");
+    prefdir = M_StringDuplicate(exedir);
 #else
     // [JN] On other OSes use system home folder.    
     prefdir = SDL_GetPrefPath("", PACKAGE_TARNAME);
@@ -1402,6 +1406,37 @@ void M_SetMusicPackDir(void)
 #endif
 }
 
+char *M_ResolveConfigPath (const char *path)
+{
+    const char *p = path;
+
+    if (p == NULL || p[0] == '\0')
+    {
+        return M_StringDuplicate("");
+    }
+
+    if (exedir == NULL)
+    {
+        return M_StringDuplicate(p);
+    }
+
+    if (p[0] == DIR_SEPARATOR || p[0] == '/'
+#ifdef _WIN32
+    || (isalpha((unsigned char) p[0]) && p[1] == ':')
+#endif
+    )
+    {
+        return M_StringDuplicate(p);
+    }
+
+    if (p[0] == '.' && (p[1] == DIR_SEPARATOR || p[1] == '/'))
+    {
+        p += 2;
+    }
+
+    return M_StringJoin(exedir, p, NULL);
+}
+
 // -----------------------------------------------------------------------------
 // M_AppendSubdir
 //  [PN] Returns a new "<basedir><subdir_name>/" path, creating the folder.
@@ -1431,6 +1466,7 @@ char *M_GetSaveGameDir(const char *iwadname)
     char *savegamedir;
     char *topdir;
     int p;
+    boolean from_config = false;
 
     //!
     // @arg <directory>
@@ -1472,13 +1508,13 @@ char *M_GetSaveGameDir(const char *iwadname)
 
         if (existing_path != NULL && strlen(existing_path) > 0)
         {
-            // Variable existing, use it's path.
-            savegamedir = M_StringDuplicate(SavePathConfig);
+            savegamedir = M_ResolveConfigPath(SavePathConfig);
+            from_config = true;
         }
         else
         {
-            // Config file variable not existing or emptry, generate a path.
-            savegamedir = M_StringJoin(".\\", "savegames", NULL);
+            // Config file variable not existing or empty, generate a path.
+            savegamedir = M_StringJoin(exedir, "savegames", NULL);
         }
         M_MakeDirectory(savegamedir);
 #else
@@ -1506,7 +1542,11 @@ char *M_GetSaveGameDir(const char *iwadname)
     // parameters are not present:
     if (!M_ParmExists("-savedir") && !M_ParmExists("-cdrom"))
     {
-        SavePathConfig = savegamedir;
+        if (!from_config)
+        {
+            SavePathConfig = savegamedir;
+        }
+
         // add separator at end just in case
         savegamedir = M_StringJoin(savegamedir, DIR_SEPARATOR_S, NULL);
     }
@@ -1528,7 +1568,7 @@ char *M_GetAutoloadDir(const char *iwadname)
 
 #ifdef _WIN32
         // [JN] On Windows, create "autoload" directory in program folder.
-        prefdir = M_StringDuplicate(".\\");
+        prefdir = M_StringDuplicate(exedir);
 #else
         // [JN] On other OSes use system home folder.
         prefdir = SDL_GetPrefPath("", PACKAGE_TARNAME);
@@ -1549,10 +1589,15 @@ char *M_GetAutoloadDir(const char *iwadname)
 #endif
     }
 
-    M_MakeDirectory(autoload_path);
+    {
+        char *const basedir = M_ResolveConfigPath(autoload_path);
+        M_MakeDirectory(basedir);
 
-    result = M_StringJoin(autoload_path, DIR_SEPARATOR_S, iwadname, NULL);
-    M_MakeDirectory(result);
+        result = M_StringJoin(basedir, DIR_SEPARATOR_S, iwadname, NULL);
+        M_MakeDirectory(result);
+
+        free(basedir);
+    }
 
     // TODO: Add README file
 
@@ -1596,21 +1641,21 @@ void M_SetScreenshotDir (const char *wadname)
 
         if (existing_path != NULL && strlen(existing_path) > 0)
         {
-            // Variable existing, use it's path.
-            screenshotdir = M_StringDuplicate(ShotPathConfig);
+            screenshotdir = M_ResolveConfigPath(ShotPathConfig);
         }
         else
         {
 #ifdef _WIN32
             // [JN] Always use "screenshots" folder in program folder.
-            screenshotdir = M_StringJoin(".\\", "screenshots", NULL);
+            screenshotdir = M_StringJoin(exedir, "screenshots", NULL);
 #else
             // ~/.local/share/inter-doom/screenshots
             screenshotdir = M_StringJoin(configdir, "screenshots", NULL);
 #endif
+
+            ShotPathConfig = screenshotdir;
         }
         M_MakeDirectory(screenshotdir);
-        ShotPathConfig = screenshotdir;
         // add separator at end just in case
         screenshotdir = M_StringJoin(screenshotdir, DIR_SEPARATOR_S, NULL);
     }
