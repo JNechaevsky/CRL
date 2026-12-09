@@ -1358,7 +1358,7 @@ void M_SetConfigDir(const char *dir)
 void M_SetMusicPackDir(void)
 {
     const char *current_path;
-    char *prefdir, *music_pack_path, *readme_path;
+    char *prefdir, *music_pack_path, *readme_path, *musicdir;
 
     current_path = M_GetStringVariable("music_pack_path");
 
@@ -1373,7 +1373,7 @@ void M_SetMusicPackDir(void)
 
 #ifdef _WIN32
     // [JN] On Windows, create "music-packs" directory in program folder.
-    prefdir = M_StringDuplicate(exedir);
+    prefdir = M_StringDuplicate(".\\");
 #else
     // [JN] On other OSes use system home folder.    
     prefdir = SDL_GetPrefPath("", PACKAGE_TARNAME);
@@ -1384,18 +1384,19 @@ void M_SetMusicPackDir(void)
         return;
     }
     music_pack_path = M_StringJoin(prefdir, "music-packs", NULL);
-
-    M_MakeDirectory(prefdir);
-    M_MakeDirectory(music_pack_path);
     M_SetVariable("music_pack_path", music_pack_path);
+
+    musicdir = M_ResolveConfigPath(music_pack_path);
+    M_MakeDirectory(musicdir);
 
     // We write a README file with some basic instructions on how to use
     // the directory.
-    readme_path = M_StringJoin(music_pack_path, DIR_SEPARATOR_S,
+    readme_path = M_StringJoin(musicdir, DIR_SEPARATOR_S,
                                "README.txt", NULL);
     M_WriteFile(readme_path, MUSIC_PACK_README, strlen(MUSIC_PACK_README));
 
     free(readme_path);
+    free(musicdir);
     free(music_pack_path);
 #ifdef _WIN32
     // [JN] Note: prefdir not gathered via SDL_GetPrefPath,
@@ -1466,7 +1467,7 @@ char *M_GetSaveGameDir(const char *iwadname)
     char *savegamedir;
     char *topdir;
     int p;
-    boolean from_config = false;
+    boolean keepcfg = false;
 
     //!
     // @arg <directory>
@@ -1509,13 +1510,14 @@ char *M_GetSaveGameDir(const char *iwadname)
         if (existing_path != NULL && strlen(existing_path) > 0)
         {
             savegamedir = M_ResolveConfigPath(SavePathConfig);
-            from_config = true;
         }
         else
         {
             // Config file variable not existing or empty, generate a path.
-            savegamedir = M_StringJoin(exedir, "savegames", NULL);
+            SavePathConfig = M_StringJoin(".\\", "savegames", NULL);
+            savegamedir = M_ResolveConfigPath(SavePathConfig);
         }
+        keepcfg = true;
         M_MakeDirectory(savegamedir);
 #else
 	savegamedir = M_StringDuplicate("");
@@ -1542,7 +1544,7 @@ char *M_GetSaveGameDir(const char *iwadname)
     // parameters are not present:
     if (!M_ParmExists("-savedir") && !M_ParmExists("-cdrom"))
     {
-        if (!from_config)
+        if (!keepcfg)
         {
             SavePathConfig = savegamedir;
         }
@@ -1568,7 +1570,7 @@ char *M_GetAutoloadDir(const char *iwadname)
 
 #ifdef _WIN32
         // [JN] On Windows, create "autoload" directory in program folder.
-        prefdir = M_StringDuplicate(exedir);
+        prefdir = M_StringDuplicate(".\\");
 #else
         // [JN] On other OSes use system home folder.
         prefdir = SDL_GetPrefPath("", PACKAGE_TARNAME);
@@ -1647,13 +1649,13 @@ void M_SetScreenshotDir (const char *wadname)
         {
 #ifdef _WIN32
             // [JN] Always use "screenshots" folder in program folder.
-            screenshotdir = M_StringJoin(exedir, "screenshots", NULL);
+            ShotPathConfig = M_StringJoin(".\\", "screenshots", NULL);
+            screenshotdir = M_ResolveConfigPath(ShotPathConfig);
 #else
             // ~/.local/share/inter-doom/screenshots
             screenshotdir = M_StringJoin(configdir, "screenshots", NULL);
-#endif
-
             ShotPathConfig = screenshotdir;
+#endif
         }
         M_MakeDirectory(screenshotdir);
         // add separator at end just in case
