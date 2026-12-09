@@ -833,7 +833,7 @@ static void R_SetupFrame (player_t* player)
 
             if (use_localview)
             {
-                viewangle = (player->mo->angle + localview.angle -
+                viewangle = I_SmoothViewAngle(player->mo->angle + localview.angle -
                             localview.ticangle + LerpAngle(localview.oldticangle,
                                                            localview.ticangle)) + viewangleoffset;
             }

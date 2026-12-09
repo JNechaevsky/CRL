@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include "doomdef.h"
+#include "i_input.h"
 #include "m_bbox.h"
 #include "r_local.h"
 #include "tables.h"
@@ -705,7 +706,7 @@ static void R_SetupFrame(player_t * player)
 
             if (use_localview)
             {
-                viewangle = (player->mo->angle + localview.angle -
+                viewangle = I_SmoothViewAngle(player->mo->angle + localview.angle -
                             localview.ticangle + LerpAngle(localview.oldticangle,
                                                            localview.ticangle));
                 pitch = LerpInt(player->r_oldlookdir, player->r_lookdir);
